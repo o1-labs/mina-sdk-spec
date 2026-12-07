@@ -72,10 +72,19 @@ spec:
 - `python scripts/check.py --endpoint http://127.0.0.1:3085/graphql` validates
   `operations.graphql` against a live daemon and compares the live schema
   with `schema/daemon.graphql`. `--strict` also fails on a schema difference,
-  and `--write-schema` replaces the snapshot. The drift workflow runs it
-  every week against the lightnet images of `master`, `compatible` and
-  `develop`. Each scheduled run also enables the workflow again through the
-  API, because GitHub disables a scheduled workflow after 60 days without
+  and `--write-schema` replaces the snapshot. It also prints the commit of
+  the daemon.
+- The drift workflow runs the live check every week, and on each pull
+  request that changes the operations or a schema snapshot. The daemon is
+  the newest release of the version in [`DAEMON_VERSION`](DAEMON_VERSION),
+  which is the start of a release number: `4` is every release 4.y.z, `4.0`
+  every release 4.0.z, and `4.0.4` that release. A release is a stable
+  release or a beta. `python scripts/daemon_image.py` prints the image that
+  the workflow uses: the newest tag `<release>-lightnet` of
+  [`o1labs/mina-local-network`](https://hub.docker.com/r/o1labs/mina-local-network)
+  for that version. A manual run of the workflow can take another version.
+  Each scheduled run also enables the workflow again through the API,
+  because GitHub disables a scheduled workflow after 60 days without
   activity in the repository.
 
 The ITN server needs signed requests, so the ITN schema is not read live in
