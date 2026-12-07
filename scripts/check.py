@@ -7,7 +7,8 @@ Offline (the default):
     against schema/itn.graphql. Each operation has a unique name.
 
 Live (--endpoint URL):
-    the daemon's schema is read with a full introspection query, the
+    the commit of the daemon is printed, the
+    daemon's schema is read with a full introspection query, the
     operations of operations.graphql are validated against it, and it is
     compared with schema/daemon.graphql. An invalid operation fails the run.
     A schema difference fails the run only with --strict. --write-schema
@@ -73,13 +74,22 @@ def offline():
     return problems
 
 
-def live(endpoint, strict, write_schema):
-    body = json.dumps({"query": get_introspection_query(descriptions=True)}).encode()
+def post(endpoint, query):
+    """Send a query to the daemon and return the decoded response."""
+    body = json.dumps({"query": query}).encode()
     request = urllib.request.Request(
         endpoint, data=body, headers={"Content-Type": "application/json"}
     )
     with urllib.request.urlopen(request, timeout=60) as response:
-        result = json.load(response)
+        return json.load(response)
+
+
+def live(endpoint, strict, write_schema):
+    # Which daemon answers: the commit it was built from.
+    daemon = post(endpoint, "{ daemonStatus { commitId } }").get("data") or {}
+    print(f"daemon: commit {(daemon.get('daemonStatus') or {}).get('commitId')}")
+
+    result = post(endpoint, get_introspection_query(descriptions=True))
     if "data" not in result:
         sys.exit(f"introspection failed: {result.get('errors')}")
     schema = build_client_schema(result["data"], assume_valid=True)

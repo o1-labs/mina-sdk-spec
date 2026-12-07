@@ -4,11 +4,19 @@ on:
   schedule:
     - cron: "0 6 * * 1" # Weekly on Monday at 06:00 UTC
   workflow_dispatch:
+    inputs:
+      daemon_version:
+        description: "Daemon version prefix (4, 4.0, 4.0.4, 4.1.0-beta1). Empty = the one in DAEMON_VERSION"
+        required: false
+        default: ""
   pull_request:
     paths:
       - "operations.graphql"
       - "schema/**"
       - "scripts/check.py"
+      - "scripts/daemon_image.py"
+      - "DAEMON_VERSION"
+      - ".github/workflows/drift.yml"
 
 jobs:
   # GitHub disables a scheduled workflow after 60 days without activity in
@@ -25,25 +33,33 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/drift.yml/enable"
 
+  # The daemon to test against is the newest release (stable or beta) of the
+  # version prefix in DAEMON_VERSION: 4 is the newest release 4.y.z.
+  image:
+    name: Daemon image
+    runs-on: ubuntu-latest
+    outputs:
+      image: ${{ steps.image.outputs.image }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Find the newest release of the daemon version
+        id: image
+        env:
+          DAEMON_VERSION: ${{ inputs.daemon_version }}
+        run: |
+          image="$(python3 scripts/daemon_image.py "$DAEMON_VERSION")"
+          echo "$image"
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+
   drift:
+    needs: image
+    name: Drift
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - branch: master
-            image_tag: master-latest-lightnet
-          - branch: compatible
-            image_tag: compatible-latest-lightnet
-          - branch: develop
-            image_tag: develop-latest-lightnet
-
-    name: "Drift: ${{ matrix.branch }}"
 
     services:
       mina:
-        image: o1labs/mina-local-network:${{ matrix.image_tag }}
+        image: ${{ needs.image.outputs.image }}
         env:
           NETWORK_TYPE: single-node
           PROOF_LEVEL: none
